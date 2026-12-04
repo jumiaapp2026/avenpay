@@ -12,6 +12,12 @@ app.use(express.static(path.join(__dirname, "public")));
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function maskPhone(phone) {
+  const str = String(phone || "");
+  if (str.length <= 6) return str;
+  return `${str.slice(0, 5)}***${str.slice(-2)}`;
+}
+
 function normalizePhones(rawInput) {
   const tokens = Array.isArray(rawInput)
     ? rawInput
@@ -84,6 +90,7 @@ app.get("/health", (_req, res) => {
 
 app.post("/api/send-batch", async (req, res) => {
   if (!API_KEY) {
+    console.error("[STK-BATCH] Aborted: AVENPAY_API_KEY is not configured.");
     return res.status(500).json({
       error: "AVENPAY_API_KEY is not configured on the server.",
     });
@@ -93,36 +100,78 @@ app.post("/api/send-batch", async (req, res) => {
   const phones = normalizePhones(req.body?.phones);
 
   if (!Number.isFinite(amount) || amount <= 0) {
+    console.warn("[STK-BATCH] Rejected: invalid amount", req.body?.amount);
     return res.status(400).json({ error: "Enter a valid amount greater than 0." });
   }
 
   if (phones.length === 0) {
+    console.warn("[STK-BATCH] Rejected: no valid phone numbers found.");
     return res.status(400).json({ error: "Enter at least one phone number." });
   }
+
+  const batchId = `batch_${Date.now()}`;
+  const cleanAmount = Math.round(amount);
+  let successCount = 0;
+  let failCount = 0;
+
+  console.log(
+    `[STK-BATCH ${batchId}] Started | total=${phones.length} | amount=${cleanAmount} KES | delay=${DELAY_MS}ms`
+  );
 
   const results = [];
 
   for (let i = 0; i < phones.length; i++) {
     const phone = phones[i];
-    const result = await sendStkPush(phone, amount);
-    results.push({
-      index: i + 1,
+    const index = i + 1;
+
+    console.log(
+      `[STK-BATCH ${batchId}] [${index}/${phones.length}] Sending STK Push to ${maskPhone(phone)}...`
+    );
+
+    const result = await sendStkPush(phone, cleanAmount);
+    const entry = {
+      index,
       ...result,
       timestamp: new Date().toISOString(),
-    });
+    };
+    results.push(entry);
+
+    if (result.ok) {
+      successCount++;
+      console.log(
+        `[STK-BATCH ${batchId}] [${index}/${phones.length}] SUCCESS | phone=${maskPhone(phone)} | checkout_id=${result.checkout_id || "n/a"} | ok=${successCount} fail=${failCount}`
+      );
+    } else {
+      failCount++;
+      console.error(
+        `[STK-BATCH ${batchId}] [${index}/${phones.length}] FAILED | phone=${maskPhone(phone)} | http=${result.status} | error=${result.error || JSON.stringify(result.data)} | ok=${successCount} fail=${failCount}`
+      );
+    }
 
     if (i < phones.length - 1) {
+      console.log(
+        `[STK-BATCH ${batchId}] Waiting ${DELAY_MS / 1000}s before next number...`
+      );
       await sleep(DELAY_MS);
     }
   }
 
+  console.log(
+    `[STK-BATCH ${batchId}] Completed | total=${phones.length} | success=${successCount} | failed=${failCount}`
+  );
+
   return res.json({
+    batchId,
     total: phones.length,
+    successCount,
+    failCount,
     delayMs: DELAY_MS,
     results,
   });
 });
 
 app.listen(PORT, () => {
-  console.log(`STK Push bot running on port ${PORT}`);
+  console.log(
+    `[STK-BOT] Listening on port ${PORT} | url=${STK_URL} | hasApiKey=${Boolean(API_KEY)}`
+  );
 });
