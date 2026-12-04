@@ -26,7 +26,6 @@ function normalizePhones(rawInput) {
 
 async function sendStkPush(phoneNumber, amount) {
   const payload = {
-    x_api_key: API_KEY,
     phone_number: phoneNumber,
     amount: Number(amount),
   };
@@ -40,6 +39,7 @@ async function sendStkPush(phoneNumber, amount) {
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
+        "X-API-KEY": API_KEY,
       },
       body: JSON.stringify(payload),
       signal: controller.signal,
@@ -53,9 +53,14 @@ async function sendStkPush(phoneNumber, amount) {
       parsed = text;
     }
 
+    const apiFailed =
+      parsed &&
+      typeof parsed === "object" &&
+      String(parsed.status || "").toLowerCase() === "error";
+
     return {
       phone_number: phoneNumber,
-      ok: res.ok,
+      ok: res.ok && !apiFailed,
       status: res.status,
       data: parsed,
     };
@@ -70,6 +75,10 @@ async function sendStkPush(phoneNumber, amount) {
     clearTimeout(timeout);
   }
 }
+
+app.get("/health", (_req, res) => {
+  res.json({ status: "ok", hasApiKey: Boolean(API_KEY) });
+});
 
 app.post("/api/send-batch", async (req, res) => {
   if (!API_KEY) {
@@ -104,7 +113,6 @@ app.post("/api/send-batch", async (req, res) => {
       timestamp: new Date().toISOString(),
     });
 
-    // Wait 3 seconds before sending the next request
     if (i < phones.length - 1) {
       await sleep(DELAY_MS);
     }
