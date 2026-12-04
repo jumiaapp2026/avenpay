@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STK Push Batch Bot</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 720px;
+      margin: 40px auto;
+      padding: 0 16px;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      margin-top: 14px;
+      margin-bottom: 6px;
+    }
+    input, textarea, button {
+      width: 100%;
+      box-sizing: border-box;
+      font-size: 15px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      padding: 10px 12px;
+    }
+    textarea {
+      min-height: 150px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    button {
+      margin-top: 18px;
+      background: #0f172a;
+      color: #fff;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .status {
+      margin-top: 14px;
+      font-size: 14px;
+      color: #334155;
+    }
+    .log {
+      margin-top: 16px;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      max-height: 320px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>STK Push Batch Sender</h1>
+    <p>Sends STK Push requests sequentially with a <strong>3-second</strong> pause between numbers.</p>
+
+    <form id="stkForm">
+      <label for="amount">Amount (KES)</label>
+      <input id="amount" name="amount" type="number" min="1" step="1" value="10" required />
+
+      <label for="phones">Phone Numbers (one per line, or comma-separated)</label>
+      <textarea id="phones" name="phones" placeholder="0712345678&#10;0723456789&#10;0734567890" required></textarea>
+
+      <button id="submitBtn" type="submit">Start STK Push Batch</button>
+    </form>
+
+    <div id="status" class="status"></div>
+    <div id="log" class="log" hidden></div>
+  </div>
+
+  <script>
+    const form = document.getElementById("stkForm");
+    const submitBtn = document.getElementById("submitBtn");
+    const statusEl = document.getElementById("status");
+    const logEl = document.getElementById("log");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const amount = Number(document.getElementById("amount").value);
+      const phonesRaw = document.getElementById("phones").value;
+
+      submitBtn.disabled = true;
+      logEl.hidden = false;
+      logEl.textContent = "";
+      statusEl.textContent = "Sending batch (3 seconds between each number)...";
+
+      try {
+        const res = await fetch("/api/send-batch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amount, phones: phonesRaw }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          statusEl.textContent = "Error: " + (data.error || "Request failed");
+          return;
+        }
+
+        statusEl.textContent = `Completed ${data.total} number(s) at ${data.delayMs / 1000}s intervals.`;
+        logEl.textContent = JSON.stringify(data.results, null, 2);
+      } catch (err) {
+        statusEl.textContent = "Network error: " + err.message;
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
