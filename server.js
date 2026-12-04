@@ -3,9 +3,23 @@ const path = require("path");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const STK_URL = process.env.AVENPAY_STK_URL || "https://www.avenpay.co.ke/api/stk_push";
-const API_KEY = process.env.AVENPAY_API_KEY || "";
+const STK_URL = (process.env.AVENPAY_STK_URL || "https://www.avenpay.co.ke/api/stk_push").trim();
+const API_KEY = (process.env.AVENPAY_API_KEY || "").trim();
+const BODY_FORMAT = (process.env.AVENPAY_BODY_FORMAT || "json").trim().toLowerCase(); // "json" | "form"
+const HEADER_NAME = (process.env.AVENPAY_HEADER_NAME || "X-API-KEY").trim();
+const INCLUDE_BODY_KEY = (process.env.AVENPAY_INCLUDE_BODY_KEY || "false").trim().toLowerCase() === "true";
 const DELAY_MS = 3000; // 3 seconds between STK Push requests
+
+console.log(
+  "Config:",
+  JSON.stringify({
+    hasApiKey: Boolean(API_KEY),
+    keyLength: API_KEY.length,
+    bodyFormat: BODY_FORMAT,
+    headerName: HEADER_NAME,
+    includeBodyKey: INCLUDE_BODY_KEY,
+  })
+);
 
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(path.join(__dirname, "public")));
@@ -24,24 +38,53 @@ function normalizePhones(rawInput) {
   return [...new Set(cleaned)];
 }
 
-async function sendStkPush(phoneNumber, amount) {
+function buildRequestOptions(phoneNumber, amount) {
   const payload = {
     phone_number: phoneNumber,
     amount: Number(amount),
   };
 
+  if (INCLUDE_BODY_KEY && API_KEY) {
+    payload.x_api_key = API_KEY;
+  }
+
+  const headers = {
+    Accept: "application/json",
+  };
+
+  if (API_KEY && HEADER_NAME) {
+    headers[HEADER_NAME] = API_KEY;
+  }
+
+  if (BODY_FORMAT === "form") {
+    headers["Content-Type"] = "application/x-www-form-urlencoded";
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(payload)) {
+      params.append(k, String(v));
+    }
+    return {
+      method: "POST",
+      headers,
+      body: params.toString(),
+    };
+  }
+
+  headers["Content-Type"] = "application/json";
+  return {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  };
+}
+
+async function sendStkPush(phoneNumber, amount) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 25000);
 
   try {
+    const reqOpts = buildRequestOptions(phoneNumber, amount);
     const res = await fetch(STK_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        "X-API-KEY": API_KEY,
-      },
-      body: JSON.stringify(payload),
+      ...reqOpts,
       signal: controller.signal,
     });
 
@@ -77,7 +120,13 @@ async function sendStkPush(phoneNumber, amount) {
 }
 
 app.get("/health", (_req, res) => {
-  res.json({ status: "ok", hasApiKey: Boolean(API_KEY) });
+  res.json({
+    status: "ok",
+    hasApiKey: Boolean(API_KEY),
+    bodyFormat: BODY_FORMAT,
+    headerName: HEADER_NAME,
+    includeBodyKey: INCLUDE_BODY_KEY,
+  });
 });
 
 app.post("/api/send-batch", async (req, res) => {
