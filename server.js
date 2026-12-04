@@ -7,7 +7,7 @@ const STK_URL = (process.env.AVENPAY_STK_URL || "https://www.avenpay.co.ke/api/s
 const API_KEY = (process.env.AVENPAY_API_KEY || "").trim();
 const DELAY_MS = 3000; // 3 seconds between STK Push requests
 
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "10mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -98,10 +98,6 @@ app.post("/api/send-batch", async (req, res) => {
 
   if (phones.length === 0) {
     return res.status(400).json({ error: "Enter at least one phone number." });
-  }
-
-  if (phones.length > 200) {
-    return res.status(400).json({ error: "Limit batches to 200 numbers at a time." });
   }
 
   const results = [];
