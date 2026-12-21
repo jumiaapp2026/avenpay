@@ -1,13 +1,13 @@
 {
   "name": "stk-push-bot",
   "version": "1.0.0",
-  "description": "STK Push batch sender with a 3-second interval and web UI",
+  "description": "STK Push sender with 4-second delay and live Render logs",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "express": "^4.21.2"
+    "express": "^4.19.2"
   },
   "engines": {
     "node": ">=18.0.0"
